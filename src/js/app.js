@@ -2321,7 +2321,7 @@ function toast(msg) {
 
 /* ---------------- file: new / save / save-as ---------------- */
 // currentFile tracks the last opened/saved file so "Save" can overwrite it.
-let currentFile = null; // { path, type: 'xtc'|'ddl' }
+let currentFile = null; // { path, type: 'xtc' }
 
 /* ---------------- document tabs (multi-document) ---------------- */
 // Each tab owns a full document session. The existing global variables (doc,
@@ -2439,8 +2439,8 @@ $('#btnNew').onclick = () => newTab();
 function syncDocTab() { renderTabBar(); }
 
 function contentFor(type) {
-  // .xtc is the native format: same JSON content, just a different extension.
-  return type === 'ddl' ? serializeToDDL(doc) : JSON.stringify(doc, null, 2);
+  // .xtc is the only format: native JSON document.
+  return JSON.stringify(doc, null, 2);
 }
 
 async function saveDocFlow() {
@@ -2457,16 +2457,15 @@ $('#btnSave').onclick = saveDocFlow;
 $('#btnSaveAs').onclick = async () => { await saveAsFlow(); };
 
 async function saveAsFlow() {
-  const r = await api.file.saveAs(doc.name || '标签', doc, serializeToDDL(doc), currentFile ? currentFile.type : 'xtc');
+  const r = await api.file.saveAs(doc.name || '标签', doc, currentFile ? currentFile.type : 'xtc');
   if (!r.ok) return;
-  currentFile = { path: r.file, type: r.type };
+  currentFile = { path: r.file, type: 'xtc' };
   const base = String(r.file).split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
   if (base) { doc.name = base; renderTabBar(); }
   toast('已另存为 ' + r.type.toUpperCase() + ': ' + r.file);
 }
 
-// "导入" shares the same content-based loader as "打开", so it accepts
-// both .ddl and .xtc and records the file path for overwrite-save.
+// "导入" uses the same .xtc loader as "打开" and records the path for overwrite-save.
 $('#btnImportJson').onclick = () => openDocument();
 
 function applyDoc(newDoc, file) {
@@ -2479,7 +2478,7 @@ function normalizeDoc(d) {
   d.elements = Array.isArray(d.elements) ? d.elements : [];
   d.elements.forEach(e => {
     if (!e.id) e.id = uid();
-    // Older DDL imports stored table cells as a 2-D array (cells[r][c]).
+    // Older documents may store table cells as a 2-D array (cells[r][c]).
     // Every reader/writer uses the "r,c" string-key map, so convert here.
     if (e.type === 'table' && Array.isArray(e.cells)) {
       const map = {};
@@ -2502,338 +2501,20 @@ function normalizeDoc(d) {
   return d;
 }
 
-/* ---------------- DDL serializer (our doc -> .ddl XML) ----------------
- * Produces a .ddl file in the common XML layout. Reverse of parseDDL below.
- */
-function xmlEsc(v) {
-  return String(v == null ? '' : v)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-}
-function attr(k, v) { return ` ${k}="${xmlEsc(v)}"`; }
-function serializeToDDL(targetDoc) {
-  const d = targetDoc || doc;
-  const L = [];
-  L.push("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>");
-  L.push(`<DLabel source="pc" version="3.2.5" previewimage="">`);
-  L.push(` <paper${attr('h', d.height)}${attr('w', d.width)} excelpath="" shapeindex="1" excelid="" excelurl="" veroffset="0" horoffset="0" datasource="" colcount="1" databasefile="" colspacing="2" background=""${attr('printerdpi', d.dpi || 203)} excelhash="" rotate="0" zoomfactor="2.384185791015625" moreselect="true"${attr('bgcolor', d.background || '#ffffff')}>`);
-  L.push('  <labelobjects>');
-  const els = (d.elements || []).slice().sort((a, b) => (a.zvalue || 0) - (b.zvalue || 0));
-  els.forEach((e, idx) => {
-    const z = idx + 1;
-    const base = `${attr('lock', 'false')}${attr('h', round(e.h))}${attr('l', round(e.x))}${attr('rotate', e.rotation || 0)}${attr('colorflag', '0')}${attr('t', round(e.y))}${attr('w', round(e.w))}${attr('zvalue', z)}`;
-    const textSegments = (vals) => `<textlist>${(vals || ['']).map(v => `<text${attr('value', v)} currentdata="1" month="0" addorsub="0" promptname="" hour="0" promptindex="0" year="0" interval="1" second="0" timeformat="0" datasource="0" repeat="1" sharefieldname="" keyinput="0" memory="0" day="0" dateformat="0" minute="0"/>`).join('')}</textlist>`;
-
-    if (e.type === 'text') {
-      // Inverse of the import map: 0=left, 2=right, 3=justify, 4=center.
-      // "distribute" has no dedicated code here, so it is saved as 3.
-      const alignMap = { left: '0', center: '4', right: '2', justify: '3', distribute: '3' };
-      const tval = e.dynamic === 'date' ? computeDynamicDate(e) : String(e.text || '');
-      L.push(`   <drawobj${base}${attr('fontfamily', e.fontFamily || '微软雅黑')}${attr('fontsize', Math.round((e.fontSize || 5) / 0.35))}${attr('fontbold', !!e.bold)}${attr('fontitalic', !!e.italic)}${attr('fontunderline', !!e.underline)}${attr('fontstrikeout', !!e.strike)}${attr('fontletterspacing', e.letterSpacing || 0)}${attr('alignment', alignMap[e.align] || '4')}${attr('itemtype', '5')}${attr('ellipse', false)}${attr('blackground', !!e.inverse)}${attr('currentdata', '1')}${attr('datasource', '0')}${attr('hormirror', false)}${attr('linespacing', e.lineSpacing || 0)}${attr('stretch', 100)}${attr('textlength', 0)}${attr('startposition', 0)}${attr('interval', 1)}${attr('fontcolor', e.color || '')}${attr('fontsizemm', e.fontSize || '')}>`);
-      L.push('    ' + textSegments(String(tval).split('\n')));
-      L.push('   </drawobj>');
-      return; // text handled fully here
-    } else if (e.type === 'barcode' || e.type === 'qrcode') {
-      const isQR = e.type === 'qrcode';
-      const bt = isQR ? 'QR_CODE' : (e.format || 'CODE128');
-      L.push(`   <drawobj${base}${attr('itemtype', '8')}${attr('barcodetype', bt)}${attr('level', e.ec || 'M')}${attr('datasource', '0')}${attr('currentdata', '1')}${attr('repeat', 1)}${attr('characterset', '0')}${attr('density', '0.5')}${attr('encodemode', 'ANSI')}${attr('addbarcode', false)}${attr('hidelanding', false)}${attr('symbolversion', '3')}>${textSegments([e.value || ''])}</drawobj>`);
-    } else if (e.type === 'image') {
-      const b64 = (e.src || '').startsWith('data:') ? (e.src.split(',')[1] || '') : '';
-      L.push(`   <drawobj${base}${attr('itemtype', '6')}${attr('image', (e.src || '').startsWith('data:') ? '' : (e.src || ''))}${attr('base64', b64)}${attr('embeddocument', b64 ? 'true' : 'false')}${attr('fill', false)}${attr('imgpath', '')}${attr('imgurl', '')}></drawobj>`);
-    } else if (e.type === 'rect' || e.type === 'ellipse' || e.type === 'triangle' || e.type === 'blackout') {
-      // Shapes: itemtype 2, radius>0 = ellipse. Triangle has no native
-      // type here — save as a plain rect (shown as a rectangle).
-      // linecolor/fillcolor/blackout are our own extensions: DLabel ignores
-      // unknown attributes, but they let our own files round-trip without
-      // losing colours or turning a black region into a white rectangle.
-      const fillC = (e.type === 'blackout') ? (e.fill || '#000000')
-        : (e.fill && e.fill !== 'transparent' ? e.fill : '');
-      L.push(`   <drawobj${base}${attr('itemtype', '2')}${attr('radius', e.type === 'ellipse' ? '1' : '0')}${attr('linetype', '0')}${attr('linewidth', e.strokeWidth || 0.4)}${attr('pattern', '0')}${attr('linecolor', e.stroke || e.fill || '')}${attr('fillcolor', fillC)}${attr('blackout', e.type === 'blackout' ? '1' : '0')}></drawobj>`);
-    } else if (e.type === 'line') {
-      L.push(`   <drawobj${base}${attr('itemtype', '1')}${attr('linestartx', round(e.x))}${attr('linestarty', round(e.y))}${attr('linelength', round(Math.hypot(e.w, e.h)))}${attr('linedegree', round(Math.atan2(e.h, e.w) * 180 / Math.PI))}${attr('linetype', '0')}${attr('linewidth', e.strokeWidth || 0.4)}${attr('linecolor', e.stroke || '')}></drawobj>`);
-    } else if (e.type === 'table' || e.type === 'excel') {
-      // Emit grid cells with merge spans (crossColumns/crossRows) and real
-      // per-column widths so the same layout is preserved on reopen.
-      const rows = Math.max(1, e.rows || 1), cols = Math.max(1, e.cols || 1);
-      const { xs, ys } = tableEdges(e);
-      const merges = tableMerges(e);
-      const cellMap = e.cells || {};
-      const datas = [];
-      for (let r = 0; r < rows; r++) {
-        const rowCells = [];
-        for (let c = 0; c < cols; c++) {
-          const mg = mergeAt(e, r, c);
-          const isOrigin = mg && mg.r === r && mg.c === c;
-          const cellW = round(xs[c+1] - xs[c]), cellH = round(ys[r+1] - ys[r]);
-          const spanned = !!mg && !isOrigin; // covered by an origin cell
-          // Only the origin of a merged block carries text; spanned cells emit
-          // an empty entry so the importer does not create duplicate content.
-          const cellText = spanned ? '' : (cellMap[r + ',' + c] || '');
-          rowCells.push(JSON.stringify({
-            alignment: 1, blackGround: false,
-            crossColumns: isOrigin ? mg.cs : (spanned ? 0 : 1),
-            crossRows: isOrigin ? mg.rs : (spanned ? 0 : 1),
-            fontFamily: '微软雅黑', fontSize: 4, fontBold: false, fontItalic: false,
-            itemScaleWidth: cellW, itemScaleHeight: cellH,
-            itemCombineScaleWidth: isOrigin ? round(xs[c+mg.cs] - xs[c]) : cellW,
-            itemCombineScaleHeight: isOrigin ? round(ys[r+mg.rs] - ys[r]) : cellH,
-            textList: [{ text: cellText, sourcetext: cellText }]
-          }));
-        }
-        datas.push('{"datas":[' + rowCells.join(',') + ']}');
-      }
-      L.push(`   <drawobj${base}${attr('itemtype', '12')}${attr('row', rows)}${attr('column', cols)}${attr('tablelinewidth', e.borderWidth || 0.3)}${attr('cellfontsize', e.cellFontSize || 3)}${attr('cellcolor', e.cellColor || '#111111')}${attr('cellfontfamily', e.cellFontFamily || 'Microsoft YaHei')}${attr('formDataJson', '[' + datas.join(',') + ']')}></drawobj>`);
-    }
-  });
-  L.push('  </labelobjects>');
-  L.push('  <sharedfields><fieldlist/></sharedfields>');
-  L.push(' </paper>');
-  L.push('</DLabel>');
-  return L.join('\r\n');
-}
-
-/* ---------------- DDL parser (.ddl XML -> our doc) ---------------- */
-// Tolerant by design. Real files differ in encoding (UTF-8 / UTF-16,
-// with or without BOM), tag casing and attribute naming. Any of those used to
-// make "打开 DDL" fail with a blank canvas while JSON import still worked.
-function cleanXmlText(xmlText) {
-  let s = String(xmlText == null ? '' : xmlText);
-  s = s.replace(/^\uFEFF/, '');                          // UTF-8 BOM
-  s = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');   // stray control bytes
-  s = s.replace(/^\s+/, '');                             // XML declaration must be first
-  s = s.replace(/(<\?xml[^>]*?\bencoding\s*=\s*)(['"])[^'"]*\2/i, "$1'UTF-8'");
-  return s;
-}
-function localName(node) {
-  return String(node.localName || node.nodeName || '').replace(/^.*:/, '').toLowerCase();
-}
-function attrMap(node) {
-  const m = {};
-  const attrs = node.attributes || [];
-  for (let i = 0; i < attrs.length; i++) {
-    const a = attrs.item ? attrs.item(i) : attrs[i];
-    if (a) m[String(a.name || a.nodeName || '').replace(/^.*:/, '').toLowerCase()] = a.value;
-  }
-  return m;
-}
-
-// Map DLabel's Chinese font names to English family names that Chromium
-// reliably renders in a scaled canvas. Bare CJK family names can leave
-// fillText blank even though the call succeeds.
-function normalizeFontFamily(name) {
-  const map = {
-    '微软雅黑': 'Microsoft YaHei', '雅黑': 'Microsoft YaHei',
-    '黑体': 'SimHei', '宋体': 'SimSun', '仿宋': 'FangSong',
-    '楷体': 'KaiTi', '隶书': 'LiSu', '幼圆': 'YouYuan',
-    '华文细黑': 'STXihei', '华文楷体': 'STKaiti', '华文宋体': 'STSong'
-  };
-  const fam = String(name || 'Microsoft YaHei').split(',')[0].trim().replace(/^["']|["']$/g, '');
-  return map[fam] || fam || 'Microsoft YaHei';
-}
-
-function parseDDL(xmlText) {
-  const raw = cleanXmlText(xmlText);
-  if (!raw) throw new Error('文件内容为空');
-  const xml = new DOMParser().parseFromString(raw, 'text/xml');
-  const err = xml.getElementsByTagName('parsererror');
-  if (err.length) throw new Error('XML 解析失败：' + String(err[0].textContent || '').trim().slice(0, 100));
-  if (!xml.documentElement) throw new Error('XML 内容为空');
-
-  const num = (v, d = 0) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
-  const all = Array.from(xml.getElementsByTagName('*'));
-  const paper = all.find(n => localName(n) === 'paper');
-  const out = makeDoc();
-  out.name = '标签导入';
-  if (paper) {
-    const p = attrMap(paper);
-    const pw = p.w != null ? p.w : (p.width != null ? p.width : p.paperwidth);
-    const ph = p.h != null ? p.h : (p.height != null ? p.height : p.paperheight);
-    out.width = Math.min(500, Math.max(10, num(pw, 100)));
-    out.height = Math.min(500, Math.max(10, num(ph, 60)));
-    out.dpi = num(p.printerdpi, 203) || 203;
-    if (p.bgcolor) out.background = p.bgcolor;
-  }
-
-  // Match object nodes case-insensitively; some versions use other tags.
-  const OBJ_TAGS = ['drawobj', 'drawobject', 'labelobject', 'object', 'obj', 'item', 'element'];
-  const objs = all.filter(n => OBJ_TAGS.indexOf(localName(n)) !== -1);
-  const textValues = (node) => {
-    const arr = [];
-    Array.from(node.getElementsByTagName('*')).forEach(k => {
-      if (localName(k) === 'text') {
-        const m = attrMap(k);
-        const v = m.value != null ? m.value : (m.text != null ? m.text : (m.sourcetext != null ? m.sourcetext : k.textContent));
-        arr.push(String(v == null ? '' : v));
-      }
-    });
-    if (!arr.length) {
-      const m = attrMap(node);
-      const v = m.value != null ? m.value : (m.text != null ? m.text : m.sourcetext);
-      if (v) arr.push(String(v));
-    }
-    return arr;
-  };
-
-  objs.forEach(obj => {
-    const m = attrMap(obj);
-    const g = (...names) => {
-      for (const n of names) { const k = String(n).toLowerCase(); if (m[k] != null && m[k] !== '') return m[k]; }
-      return null;
-    };
-    const it = g('itemtype', 'type', 'objtype');
-    const x = num(g('l', 'left', 'x')), y = num(g('t', 'top', 'y'));
-    const w = num(g('w', 'width')), h = num(g('h', 'height'));
-    const common = {
-      id: uid(), x: round(x), y: round(y),
-      w: round(Math.abs(w) || 10), h: round(Math.abs(h) || 5),
-      rotation: num(g('rotate', 'rotation')), zvalue: num(m.zvalue, 0)
-    };
-    const vals = textValues(obj);
-    // DLabel stores line width in mm directly; no /10 scaling.
-    const lineW = Math.max(0.1, num(g('linewidth', 'tablelinewidth'), 0.3));
-
-    if (it === '5' || (it == null && vals.length)) {
-      // Alignment codes seen in real files (0..4). 1 and 4 both render
-      // centered in common versions; 3 is the rare "justify" value.
-      const alignMap = { '0': 'left', '1': 'center', '4': 'center', '2': 'right', '3': 'justify' };
-      out.elements.push(Object.assign(common, {
-        type: 'text', name: (vals[0] || '文本').slice(0, 12),
-        // Normalize Chinese font aliases to their English family names:
-        // Chromium can silently skip fillText with a bare CJK family name in
-        // a scaled canvas context. "微软雅黑" -> "Microsoft YaHei", etc.
-        text: vals.join(''), fontFamily: normalizeFontFamily(m.fontfamily),
-        fontSize: round(Math.max(2, m.fontsizemm ? num(m.fontsizemm, 5) : num(m.fontsize, 10) * 0.35)),
-        bold: m.fontbold === 'true', italic: m.fontitalic === 'true',
-        underline: m.fontunderline === 'true', strike: m.fontstrikeout === 'true',
-        inverse: String(m.blackground || '') === 'true',
-        color: m.fontcolor || '#111111', align: alignMap[m.alignment] || 'left'
-      }));
-    } else if (it === '8') {
-      const bt = String(m.barcodetype || 'CODE128').toUpperCase();
-      if (bt.indexOf('QR') !== -1 || bt.indexOf('MATRIX') !== -1) {
-        out.elements.push(Object.assign(common, { type: 'qrcode', name: '二维码', value: vals.join(''), ec: m.level || 'M' }));
-      } else {
-        const fmtMap = { EAN13: 'EAN13', EAN8: 'EAN8', UPC: 'UPC', CODE39: 'CODE39', ITF: 'ITF', ITF14: 'ITF', CODABAR: 'CODABAR' };
-        out.elements.push(Object.assign(common, { type: 'barcode', name: '一维码', value: vals.join(''), format: fmtMap[bt] || 'CODE128', displayValue: true, lineColor: '#111111' }));
-      }
-    } else if (it === '1') {
-      const sx = num(m.linestartx != null ? m.linestartx : x);
-      const sy = num(m.linestarty != null ? m.linestarty : y);
-      const deg = num(m.linedegree, 0) * Math.PI / 180;
-      const len = num(m.linelength, Math.max(Math.abs(w), Math.abs(h)));
-      let lw = len * Math.cos(deg), lh = len * Math.sin(deg);
-      // Snap imported lines to horizontal/vertical as well, so no line is ever slanted.
-      if (Math.abs(lw) >= Math.abs(lh)) lh = 0; else lw = 0;
-      out.elements.push(Object.assign(common, {
-        type: 'line', name: '线条', x: round(sx), y: round(sy),
-        w: round(lw), h: round(lh),
-        stroke: m.linecolor || '#111111', strokeWidth: lineW
-      }));
-    } else if (it === '2') {
-      const isEllipse = num(m.radius, 0) > 0;
-      const isBlackout = String(m.blackout || '') === '1' || String(m.blackout || '') === 'true';
-      // DLabel colorflag=0 means no fill (outline only). A filled shape with
-      // a high zvalue would cover text underneath it, which is the reason
-      // some imported labels appeared to have all their text missing.
-      const hasFill = m.colorflag == null ? true : num(m.colorflag, 0) > 0;
-      const explicitFill = m.fillcolor && m.fillcolor !== 'transparent' ? m.fillcolor : '';
-      const fillVal = isBlackout ? (m.fillcolor || '#000000')
-        : (explicitFill || (hasFill ? '#ffffff' : 'transparent'));
-      out.elements.push(Object.assign(common, {
-        type: isBlackout ? 'blackout' : (isEllipse ? 'ellipse' : 'rect'),
-        name: isBlackout ? '区域反黑' : (isEllipse ? '椭圆' : '矩形'),
-        fill: fillVal, stroke: m.linecolor || '#111111', strokeWidth: lineW, radius: 0
-      }));
-    } else if (it === '6') {
-      const b64 = m.base64 || '';
-      out.elements.push(Object.assign(common, {
-        type: 'image', name: '图片', grayscale: false, opacity: 1,
-        src: b64 ? 'data:image/png;base64,' + b64 : (m.image || m.imgpath || '')
-      }));
-    } else if (it === '12') {
-      const rows = Math.max(1, Math.round(num(m.row, 1)));
-      const cols = Math.max(1, Math.round(num(m.column, 1)));
-      const cells = [];
-      for (let r = 0; r < rows; r++) cells.push(new Array(cols).fill(''));
-      let colW = null, rowH = null, merges = [];
-      const fj = m.formdatajson;
-      if (fj) {
-        try {
-          const parsed = JSON.parse(fj);
-          if (Array.isArray(parsed)) {
-            // Derive per-column widths and per-row heights from real cell sizes
-            // (tables are usually NOT evenly spaced). This fixes the
-            // "table deformed" issue on import.
-            const cw = new Array(cols).fill(0), rh = new Array(rows).fill(0);
-            parsed.slice(0, rows).forEach((rowObj, r) => {
-              const datas = (rowObj && rowObj.datas) || [];
-              datas.slice(0, cols).forEach((cellData, c) => {
-                const tl = (cellData && cellData.textList) || [];
-                cells[r][c] = tl.map(t => t.text != null ? t.text : (t.sourcetext != null ? t.sourcetext : (t.currentdata || ''))).join('');
-                const cc = Math.max(1, Math.round(num(cellData && cellData.crossColumns, 1)) || 1);
-                const crr = Math.max(1, Math.round(num(cellData && cellData.crossRows, 1)) || 1);
-                const sw = num(cellData && cellData.itemScaleWidth, 0);
-                const sh = num((cellData && (cellData.itemCombineScaleHeight || cellData.itemScaleHeight)), 0);
-                // attribute width/height to the columns/rows this cell spans
-                for (let k = 0; k < cc && c + k < cols; k++) cw[c + k] = Math.max(cw[c + k], sw / cc);
-                for (let k = 0; k < crr && r + k < rows; k++) rh[r + k] = Math.max(rh[r + k], sh / crr);
-                if (cc > 1 || crr > 1) merges.push({ r, c, rs: crr, cs: cc });
-              });
-            });
-            const sumW = cw.reduce((a, b) => a + b, 0), sumH = rh.reduce((a, b) => a + b, 0);
-            colW = sumW > 0 ? cw.map(w => (w > 0 ? w : 1)) : null;
-            rowH = sumH > 0 ? rh.map(h => (h > 0 ? h : 1)) : null;
-            // de-duplicate merges (spanned cells repeat data)
-            const seen = new Set();
-            merges = merges.filter(m => { const k = m.r + ',' + m.c + ',' + m.rs + ',' + m.cs; if (seen.has(k)) return false; seen.add(k); return true; });
-          }
-        } catch (e) {}
-      }
-      // Normalize cells to the string-key map ("r,c") used everywhere else.
-      // The parser above fills a 2-D array, but draw/edit/row-col ops all
-      // read cells["r,c"]; leaving it as an array makes inline editing blank.
-      const cellMap = {};
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        const v = cells[r] && cells[r][c];
-        if (v) cellMap[r + ',' + c] = v;
-      }
-      out.elements.push(Object.assign(common, {
-        type: 'table', name: '表格', rows, cols, cells: cellMap,
-        colRatios: colW || new Array(cols).fill(1), rowRatios: rowH || new Array(rows).fill(1),
-        merges,
-        borderWidth: Math.max(0.1, num(m.tablelinewidth, 0.3)),
-        borderColor: m.linecolor || '#111111',
-        cellFontSize: num(m.cellfontsize, 3.5) || 3.5,
-        cellColor: m.cellcolor || '#111111',
-        cellFontFamily: m.cellfontfamily || 'Microsoft YaHei',
-        fontFamily: 'Microsoft YaHei', fontSize: 3.5, color: m.cellcolor || '#111111', align: 'center'
-      }));
-    } else {
-      // Keep unknown objects visible instead of silently producing a blank page.
-      out.elements.push(Object.assign(common, {
-        type: 'text', name: '未识别对象',
-        text: vals.length ? vals.join('') : ('[' + (it || localName(obj)) + ']'),
-        fontFamily: 'Microsoft YaHei', fontSize: 3, color: '#888888', align: 'left'
-      }));
-    }
-  });
-
-  out.elements.sort((a, b) => (a.zvalue || 0) - (b.zvalue || 0));
-  return out;
-}
-
-// One content-based loader shared by BOTH "打开" and "导入": accepts .ddl
-// XML and our JSON, so the two buttons can never diverge again.
+/* ---------------- document loader (.xtc native JSON only) ---------------- */
+// Labels are stored as our own JSON document (.xtc). Foreign XML formats are
+// intentionally not supported: no parser, no serializer, no file association.
 function loadDocumentText(text, filePath) {
   const s = String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/^\s+/, '');
   if (!s) throw new Error('文件内容为空');
-  if (s.charAt(0) === '{' || s.charAt(0) === '[') {
-    const j = JSON.parse(s);
-    const d = Array.isArray(j) ? j[0] : j;
-    if (!d || typeof d !== 'object' || !Array.isArray(d.elements)) throw new Error('不是有效的标签文档');
-    return { doc: normalizeDoc(d), type: 'xtc' };
+  if (s.charAt(0) !== '{' && s.charAt(0) !== '[') {
+    throw new Error('不支持的文件格式：仅支持 .xtc 标签文件');
   }
-  return { doc: normalizeDoc(parseDDL(s)), type: 'ddl' };
+  let j;
+  try { j = JSON.parse(s); } catch (e) { throw new Error('标签文件解析失败：' + e.message); }
+  const d = Array.isArray(j) ? j[0] : j;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.elements)) throw new Error('不是有效的 .xtc 标签文档');
+  return { doc: normalizeDoc(d), type: 'xtc' };
 }
 
 // Prompt for values on elements marked "打开时输入" right after opening a doc.
@@ -2853,9 +2534,8 @@ function promptOnOpenFields() {
 function loadFromOpenResult(r, isImport) {
   if (!r || !r.ok) { if (r && r.error) toast('打开失败：' + r.error); return; }
   try {
-    const res = loadDocumentText(r.text != null ? r.text : r.xml, r.path);
-    // Use the real file name (without extension) as the document title instead
-    // of the generic ".ddl import" placeholder set by parseDDL.
+    const res = loadDocumentText(r.text, r.path);
+    // Use the real file name (without extension) as the document title.
     const base = String(r.path || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
     if (base) res.doc.name = base;
     applyDoc(res.doc, { path: r.path, type: res.type });
@@ -2875,17 +2555,13 @@ async function openDocument() {
   let r = null;
   try {
     if (api && api.file && api.file.openAny) r = await api.file.openAny();
-    else if (api && api.ddl && api.ddl.open) {
-      const d = await api.ddl.open();
-      if (d) r = Object.assign({}, d, { text: d.text != null ? d.text : d.xml });
-    }
   } catch (e) { toast('打开失败：' + e.message); return; }
   loadFromOpenResult(r);
 }
 
-$('#btnOpenDdl').onclick = () => openDocument();
+$('#btnOpen').onclick = () => openDocument();
 
-// Double-clicked .ddl / .xtc (file association) -> main sends the path here.
+// Double-clicked .xtc (file association) -> main sends the path here.
 if (api && api.onOpenPath) {
   api.onOpenPath(async (filePath) => {
     if (!filePath) return;
@@ -2909,7 +2585,7 @@ function bindDragOpen() {
     if (!files || !files.length) return;
     const p = files[0].path;
     if (!p) { toast('无法读取拖入文件路径，请使用「打开」按钮'); return; }
-    if (!/\.(ddl|xtc)$/i.test(p)) { toast('只支持 .xtc 和 .ddl 文件'); return; }
+    if (!/\.xtc$/i.test(p)) { toast('只支持 .xtc 标签文件'); return; }
     try { loadFromOpenResult(await api.file.read(p)); }
     catch (err) { toast('打开失败：' + err.message); }
   }, false);
@@ -4001,7 +3677,7 @@ function init() {
   if (api && api.app) api.app.version().then(v => { if (v) $('#versionTag').textContent = 'v' + v; }).catch(() => {});
   if ($('#printerSelect')) refreshPrinters();
 
-  // File association repair: double-clicking .ddl/.xtc should open this app.
+  // File association repair: double-clicking .xtc should open this app.
   const fixBtn = $('#btnFixAssoc');
   const assocTip = $('#assocTip');
   if (fixBtn && api && api.assoc) {

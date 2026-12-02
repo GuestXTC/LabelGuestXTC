@@ -18,11 +18,11 @@
 
 | 平台 | 下载地址 |
 |------|----------|
-| Windows | [安装包 .exe](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.20/LabelGuestXTC-Setup-4.8.20.exe) |
-| macOS | [Apple 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.20/LabelGuestXTC-4.8.20-arm64.dmg) · [Intel 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.20/LabelGuestXTC-4.8.20-x64.dmg) |
-| Linux | [AppImage](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.20/LabelGuestXTC-4.8.20-x86_64.AppImage) · [.deb](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.20/LabelGuestXTC-4.8.20-amd64.deb) |
+| Windows | [安装包 .exe](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-Setup-4.8.21.exe) |
+| macOS | [Apple 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-arm64.dmg) · [Intel 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x64.dmg) |
+| Linux | [AppImage](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x86_64.AppImage) · [.deb](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-amd64.deb) |
 
-全部版本见 [Releases 页面](https://github.com/GuestXTC/LabelGuestXTC/releases/tag/v4.8.20)。
+全部版本见 [Releases 页面](https://github.com/GuestXTC/LabelGuestXTC/releases/tag/v4.8.21)。
 
 ---
 
@@ -40,7 +40,7 @@
 - 拖拽移动、四角缩放、旋转手柄（Shift 15° 吸附）
 - **表格**：行列数可设，四角改整体大小、内部橙色圆点单独调整行高/列宽，线宽/颜色可调
   - **合并单元格**：选中表格后在格子上按住鼠标拖选多个格，松开后点"合并"；点"拆分"还原
-  - 导入标签文件时保留原表格的列宽比例与合并单元格，不变形
+  - 打开标签文件时保留原表格的列宽比例与合并单元格，不变形
 - 文本对齐 5 种：**左对齐、居中对齐、右对齐、撑满（两端对齐）、平铺（分散对齐）**
 - 智能参考线对齐（与其他元素及画布中心/边缘吸附）、可选网格显示（间距可调）
 - **多选**：Ctrl/Shift 点击多选；对齐工具（左/右/水平居中/顶/底/垂直居中、水平/垂直等距分布、统一宽/高/尺寸）
@@ -67,19 +67,13 @@
 - 一次生成 N 张标签，统一打印或导出
 
 ### 打开标签文件
-- 原生标签格式 **`.xtc`**（JSON 内容）：新建和「另存为」默认用 `.xtc`，打开/拖放均支持
-- 可直接打开常见的 **XML 标签文件**（纯解析、不依赖其它软件）
-- 安装后**双击标签文件即可用本工具打开**（已注册文件关联）；也支持从右键"打开方式"选择
+- 唯一标签格式 **`.xtc`**（JSON 内容）：新建和「另存为」均用 `.xtc`，打开/拖放均支持
+- 安装后**双击 `.xtc` 文件即可用本工具打开**（已注册文件关联）；也支持从右键"打开方式"选择
 - 自动还原纸张尺寸（毫米）与全部元素，支持文本、线条、矩形/椭圆、图片、一维码/二维码、表格等类型
-- 文本字体/字号/粗斜体/对齐、二维码容错级别、表格行列/列宽比例/合并单元格均会导入（不变形）
-- 导入后可继续在本工具中编辑、批量打印、导出
-- **编码兼容**：UTF-8（含/不含 BOM）、UTF-16 LE/BE（含/不含 BOM）、GBK/GB18030 都能正确识别，中文不会乱码
-- **容错解析**：对标签名大小写、根节点名、属性别名、未知元素类型均做兼容，不会因为格式细微差异变成空白画布
-- **「打开」与「导入」共用同一个内容识别入口**，两者都能打开 `.xtc` 原生标签与 `.ddl` XML 标签文件；也可以直接把文件拖到窗口里打开
+- 文本字体/字号/粗斜体/对齐、二维码容错级别、表格行列/列宽比例/合并单元格均完整保留
+- 打开后可继续在本工具中编辑、批量打印、导出
+- **仅支持本工具原生格式**：第三方 XML 标签文件不支持打开或导入，只处理本工具生成的 `.xtc` 文件
 - 解析失败会在状态栏和提示条明确显示原因，不再静默留白
-- **文字对齐精确还原**：居中/左/右对齐（alignment 4/1/2）精确保留，渲染采用手动测量定位，不受字体压缩影响
-- 界面字号整体放大、控件加大，视觉更清晰
-- 说明：这是**文件格式互操作**——只解析公开的 XML 结构，不含任何反编译代码
 
 ### 打印（两种模式）
 - **标签机模式（推荐，TSPL 原始指令）**：针对 QR-588 / QR-588BT 等热敏标签机

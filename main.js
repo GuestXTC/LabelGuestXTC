@@ -11,11 +11,11 @@ const { execFileSync } = require('child_process');
 let mainWindow = null;
 
 // ---- File association / open-with ---------------------------------------
-// When a .ddl / .xtc file is double-clicked (or "Open with" is used), Windows
+// When a .xtc file is double-clicked (or "Open with" is used), Windows
 // launches the app with the file path in argv. Collect those paths and send
 // them to the renderer once the window is ready.
 function pathsFromArgv(argv) {
-  return (argv || []).filter(p => typeof p === 'string' && /\.(ddl|xtc)$/i.test(p) && fs.existsSync(p));
+  return (argv || []).filter(p => typeof p === 'string' && /\.xtc$/i.test(p) && fs.existsSync(p));
 }
 let pendingOpenPaths = pathsFromArgv(process.argv);
 // macOS "open file" events
@@ -40,7 +40,7 @@ function flushPendingPaths() {
 
 // ---- Single instance -----------------------------------------------------
 // Prevent launching several copies. A second launch (including a double-click
-// on a .ddl file) focuses the existing window and opens the file there.
+// on a .xtc file) focuses the existing window and opens the file there.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -94,11 +94,9 @@ ipcMain.handle('win:maximize', () => {
 });
 ipcMain.handle('win:close', () => { if (mainWindow) mainWindow.close(); });
 
-// ---- DDL / JSON files ----------------------------------------------------
-// Read a label file as text regardless of encoding/variant. Such files
-// are XML, but real-world files come as UTF-8 (with/without BOM), UTF-16 LE/BE
-// (with/without BOM) and occasionally GBK. Reading everything as 'utf8' was
-// the reason "open DDL" showed a blank canvas while JSON import worked.
+// ---- Label files ---------------------------------------------------------
+// Read a .xtc label file as text. Native files are UTF-8 JSON; the decoder
+// also tolerates BOMs and UTF-16 so hand-edited files still open reliably.
 function decodeLabelFile(buf) {
   // UTF-16 LE BOM: FF FE
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
@@ -108,13 +106,12 @@ function decodeLabelFile(buf) {
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
     return swap16(buf.slice(2)).toString('utf16le').replace(/^\uFEFF/, '');
   }
-  // UTF-8 BOM: EF BB BF (strip the BOM, DOMParser rejects it before <?xml)
+  // UTF-8 BOM: EF BB BF (strip it so JSON.parse sees a clean first char)
   if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
     return buf.toString('utf8').replace(/^\uFEFF/, '');
   }
   // UTF-16 without BOM: count the NUL bytes in the odd/even positions of the
-  // first 64 bytes. Checking only the first few bytes fails because 'm'/'l'
-  // in "<?xml" also produce a zero high byte at those offsets.
+  // first 64 bytes to detect the encoding.
   if (buf.length >= 8) {
     const n = Math.min(buf.length - (buf.length % 2), 64);
     let oddNul = 0, evenNul = 0;
@@ -145,31 +142,12 @@ function readLabelFile(filePath) {
   return decodeLabelFile(fs.readFileSync(filePath));
 }
 
-ipcMain.handle('ddl:open', async () => {
-  const res = await dialog.showOpenDialog(mainWindow, {
-    title: '打开 .ddl 标签文件',
-    filters: [{ name: '.ddl 标签文件', extensions: ['ddl'] }],
-    properties: ['openFile']
-  });
-  if (res.canceled || !res.filePaths.length) return { ok: false };
-  try {
-    const text = readLabelFile(res.filePaths[0]);
-    // `xml` kept for backwards compatibility, `text` is the canonical field.
-    return { ok: true, path: res.filePaths[0], xml: text, text };
-  } catch (e) { return { ok: false, error: e.message }; }
-});
-
-// Unified open: accepts both .ddl (XML) and .xtc (our own format). The
-// renderer decides which parser to use based on the content, so "打开" and
-// "导入" keep working exactly as before. Only the file association for .ddl
-// is removed (no double-click open) — importing is untouched.
+// Open a .xtc label file. Only our native JSON format is supported.
 ipcMain.handle('file:open-any', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     title: '打开标签文件',
     filters: [
-      { name: '标签文件 (*.xtc, *.ddl)', extensions: ['xtc', 'ddl'] },
       { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
-      { name: '.ddl 标签文件 (*.ddl)', extensions: ['ddl'] },
       { name: '所有文件', extensions: ['*'] }
     ],
     properties: ['openFile']
@@ -193,24 +171,22 @@ ipcMain.handle('file:save-to', async (event, payload) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-// "Save As": pick filename + format, return both path and chosen type.
+// "Save As": pick filename, always write native .xtc JSON.
 ipcMain.handle('file:save-as', async (event, payload) => {
   const base = (payload.name || '标签').replace(/[\\/:*?"<>|]/g, '_');
   const res = await dialog.showSaveDialog(mainWindow, {
     title: '另存为',
-    defaultPath: base + '.' + (payload.defaultType === 'ddl' ? 'ddl' : 'xtc'),
+    defaultPath: base + '.xtc',
     filters: [
-      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
-      { name: '.ddl 标签文件 (*.ddl)', extensions: ['ddl'] }
+      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] }
     ]
   });
   if (res.canceled) return { ok: false };
-  const ext = path.extname(res.filePath).toLowerCase();
-  const type = ext === '.ddl' ? 'ddl' : 'xtc';
-  const content = type === 'ddl' ? payload.ddlXml : JSON.stringify(payload.doc, null, 2);
+  let filePath = res.filePath;
+  if (!/\.xtc$/i.test(filePath)) filePath += '.xtc';
   try {
-    fs.writeFileSync(res.filePath, content, 'utf8');
-    return { ok: true, file: res.filePath, type };
+    fs.writeFileSync(filePath, JSON.stringify(payload.doc, null, 2), 'utf8');
+    return { ok: true, file: filePath, type: 'xtc' };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
@@ -619,11 +595,11 @@ ipcMain.handle('app:check-update', async () => {
 
 // ---- File association repair -------------------------------------------
 // NSIS registers the LabelGuestXTC File ProgID at install time, but a
-// pre-existing user choice (.ddl/.xtc opened by another app) can override it.
+// pre-existing user choice (.xtc opened by another app) can override it.
 // These handlers let the user repair the association with one click, using
 // HKCU (per-user) registry writes so no administrator rights are needed.
 const ASSOC_PROGID = 'LabelGuestXTC File';
-const ASSOC_EXTS = ['xtc']; // only .xtc gets a double-click association; .ddl can still be imported from within the app
+const ASSOC_EXTS = ['xtc']; // .xtc is the only supported label format
 
 function regQueryHKCU(subKey) {
   try {

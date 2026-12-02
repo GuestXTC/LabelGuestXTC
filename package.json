@@ -1,6 +1,6 @@
 {
   "name": "labelguestxtc",
-  "version": "4.8.20",
+  "version": "4.8.21",
   "description": "LabelGuestXTC - modern label designer with variable data, barcode tools and native TSPL printing (MIT).",
   "homepage": "https://gitee.com/GuestXTC/LabelGuestXTC",
   "main": "main.js",
@@ -66,11 +66,6 @@
         "ext": "xtc",
         "name": "LabelGuestXTC File",
         "description": "LabelGuestXTC 标签文件"
-      },
-      {
-        "ext": "ddl",
-        "name": "Label File (.ddl)",
-        "description": ".ddl 标签文件"
       }
     ]
   },

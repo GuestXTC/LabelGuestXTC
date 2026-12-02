@@ -3,15 +3,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const api = {
-  ddl: {
-    open: () => ipcRenderer.invoke('ddl:open')
-  },
   file: {
     openAny: () => ipcRenderer.invoke('file:open-any'),
     read: (filePath) => ipcRenderer.invoke('file:read', filePath),
     saveTo: (filePath, content) => ipcRenderer.invoke('file:save-to', { path: filePath, content }),
-    saveAs: (name, doc, ddlXml, defaultType) => ipcRenderer.invoke('file:save-as', { name, doc, ddlXml, defaultType }),
-    openDdl: () => ipcRenderer.invoke('ddl:open')
+    saveAs: (name, doc, defaultType) => ipcRenderer.invoke('file:save-as', { name, doc, defaultType })
   },
   data: {
     open: () => ipcRenderer.invoke('data:open')
