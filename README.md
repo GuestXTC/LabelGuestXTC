@@ -3,8 +3,9 @@
 一个**完全开源（MIT）**、从零实现的桌面标签设计与批量打印工具。采用现代扁平化 Ribbon 界面，支持变量数据绑定、条码工具、标签文件导入与 TSPL 打印。用于仓储、零售、制造、跨境、价签等标签场景。
 
 **仓库地址**：
-- Gitee：https://gitee.com/GuestXTC/LabelGuestXTC
-- GitHub：https://github.com/GuestXTC/LabelGuestXTC
+
+- Gitee：<https://gitee.com/GuestXTC/LabelGuestXTC>
+- GitHub：<https://github.com/GuestXTC/LabelGuestXTC>
 
 > 本项目是独立编写的干净室（clean-room）实现，不包含、不复制任何商业软件的源代码、界面素材或私有数据格式。
 >
@@ -12,15 +13,13 @@
 >
 > 本项目支持读取用户自有的标签文件，仅实现**文件格式互操作**。本项目为独立实现，与任何第三方标签软件均无关联、背书或授权关系，也不使用任何第三方商标标识。
 
-> **关于本项目**：本软件全程由 AI 制作，无一行人工代码，且不再更新。有需要的朋友可以自行借助 AI 修改后使用。
-
 ## 下载
 
-| 平台 | 下载地址 |
-|------|----------|
-| Windows | [安装包 .exe](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-Setup-4.8.21.exe) |
-| macOS | [Apple 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-arm64.dmg) · [Intel 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x64.dmg) |
-| Linux | [AppImage](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x86_64.AppImage) · [.deb](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-amd64.deb) |
+| 平台      | 下载地址                                                                                                                                                                                                                                    |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows | [安装包 .exe](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-Setup-4.8.21.exe)                                                                                                                          |
+| macOS   | [Apple 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-arm64.dmg) · [Intel 芯片 .dmg](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x64.dmg) |
+| Linux   | [AppImage](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-x86_64.AppImage) · [.deb](https://github.com/GuestXTC/LabelGuestXTC/releases/download/v4.8.21/LabelGuestXTC-4.8.21-amd64.deb)       |
 
 全部版本见 [Releases 页面](https://github.com/GuestXTC/LabelGuestXTC/releases/tag/v4.8.21)。
 
@@ -29,11 +28,13 @@
 ## 功能
 
 ### 界面
+
 - **现代扁平化 Ribbon 功能区**：开始 / 插入 / 页面布局 / 数据·变量 / 视图 / 文件 六个选项卡，工具按组分区，干净不杂乱
 - 元素添加集中在「插入」Ribbon 选项卡 + 中央画布 + 右侧属性面板 + 底部数据面板，无冗余侧栏
 - 属性面板分区清晰：元素专属设置在上，数据绑定 / 常规 / 图层在下
 
 ### 标签设计器
+
 - 可视化画布，尺寸按毫米设置（宽/高可调）
 - 元素类型：**文本、一维码、二维码、图片、矩形、椭圆、线条、表格**
 - **线条**：点「线条」工具直接插入一条线；选中后只有 **2 个端点**（蓝色圆点），拖动端点时**往左右拖成水平线、往上下拖成垂直线**（始终正交，不会斜）；无旋转手柄
@@ -53,6 +54,7 @@
 - 缩放（30%–400%）、适应窗口
 
 ### 数据源
+
 - 一维码支持 CODE128 / EAN13 / EAN8 / UPC / CODE39 / ITF-14 / CODABAR
 - 二维码支持 L/M/Q/H 四级容错
 - **变量绑定**：属性面板的「绑定列」可把元素直接绑定到数据表某一列（NiceLabel 风格），打印时显示该列的值
@@ -62,11 +64,13 @@
   - `{日期}` — 可配置格式，如 `YYYY-MM-DD`
 
 ### 批量数据打印
+
 - 导入 Excel（xlsx/xls）、CSV、TXT
 - 数据表格预览
 - 一次生成 N 张标签，统一打印或导出
 
 ### 打开标签文件
+
 - 唯一标签格式 **`.xtc`**（JSON 内容）：新建和「另存为」均用 `.xtc`，打开/拖放均支持
 - 安装后**双击 `.xtc` 文件即可用本工具打开**（已注册文件关联）；也支持从右键"打开方式"选择
 - 自动还原纸张尺寸（毫米）与全部元素，支持文本、线条、矩形/椭圆、图片、一维码/二维码、表格等类型
@@ -76,6 +80,7 @@
 - 解析失败会在状态栏和提示条明确显示原因，不再静默留白
 
 ### 打印（两种模式）
+
 - **标签机模式（推荐，TSPL 原始指令）**：针对 QR-588 / QR-588BT 等热敏标签机
   - 按 **203 DPI** 把标签渲染成单色位图，直接生成 TSPL `BITMAP` 指令
   - 通过 Windows RAW 端口（`WritePrinter`，pDataType=RAW）发送，**完全绕过 GDI 驱动的缩放/字体替换**
@@ -86,19 +91,39 @@
 - 无需额外安装任何驱动库或原生模块（Windows 用 PowerShell + winspool 纯 ASCII 脚本内联；macOS / Linux 用系统自带 CUPS 的 `lp` 原始打印）
 
 > **平台说明**：标签机 TSPL 原始指令直发三平台均可用——Windows 走 RAW 端口（`WritePrinter`），macOS / Linux 走 CUPS 原始打印（`lp -o raw`，需打印机队列支持 RAW 模式）。若 CUPS 队列会过滤数据导致打印异常，可创建专用 RAW 队列：
+>
 > ```bash
 > sudo lpadmin -p LABEL_RAW -E -v <打印机设备URI> -m raw
 > ```
+>
 > 然后在打印中心选择该队列。macOS / Linux 同样支持设计、导出 PNG/PDF 与系统打印。
 
 ### 存储与输出
+
 - 保存/打开本项目的 `.xtc` 标签文件（无内置模板库）
 - 导出 **PNG**（300 DPI）、**PDF**（每张标签一页）
+
+## 扩展格式支持与相关工具
+
+本定制版不支持其它格式，如需要支持，直接用豆包或deepseek等工具，大白话让他它加上并生成即可， JSON同源的部分标签软件，理论上AI来操作都可以适配。
+
+- TagSpaces：跨平台文件打标，标签存 sidecar json
+- MizTagger：Windows 资源管理器右键打标，数据 json 保存
+- Taganrog：单二进制跨平台，标签库整体 json
+- Labelme：图像标注，输出 json 标注文件
+- Label Studio：标注平台，支持 json 导入导出标注
+- 百川标签工具：标签模板用 json，兼容 ZPL/TSPL
+- JetLabel：Mac 标签工具，支持 json 数据源
+- Trilium Notes：知识库，标签属性可导出 json
+- Dlabel：标签软件，标签格式为 json
+- TagStudio：文件图库标签管理，元数据开放可 json 导出
 
 ---
 
 ## 界面
+
 现代扁平化 Ribbon 设计，降低学习成本：
+
 - 顶部：文档页签 + Ribbon 功能区（开始 / 插入 / 页面布局 / 数据·变量 / 视图 / 文件）
 - 元素添加集中在「插入」选项卡（文本、一维码、二维码、图片、图形、表格等）
 - 中间：带毫米刻度的标尺工作区 + 白色标签画布
@@ -106,6 +131,7 @@
 - 底部：数据库面板（可折叠，批量打印时展开）
 
 ## 技术栈
+
 - Electron 28（桌面壳）
 - 原生 HTML / CSS / JavaScript（界面与编辑器，无前端框架）
 - 开源依赖：
@@ -123,7 +149,7 @@ npm install
 npm start
 ```
 
-> 若环境变量 `ELECTRON_RUN_AS_NODE=1` 被设置，请先取消：
+> 若环境变量 `ELECTRON_RUN_AS_NODE=1` 被设置，请先取消：  
 > `env -u ELECTRON_RUN_AS_NODE npm start`
 
 ## 打包（Windows / macOS / Linux）
@@ -140,15 +166,15 @@ npm run dist:linux   # Linux → .AppImage + .deb
 
 产物统一位于 `dist/` 目录：
 
-| 平台 | 产物 | 说明 |
-|------|------|------|
-| Windows | `LabelGuestXTC-Setup-<版本>.exe` | NSIS 安装包，可自定义安装目录 |
-| macOS | `LabelGuestXTC-<版本>-x64.dmg` / `-arm64.dmg` | 拖入 Applications 安装 |
-| Linux | `LabelGuestXTC-<版本>-x64.AppImage` / `.deb` | 免安装执行文件 / Debian 包 |
+| 平台      | 产物                                          | 说明                 |
+| ------- | ------------------------------------------- | ------------------ |
+| Windows | `LabelGuestXTC-Setup-<版本>.exe`              | NSIS 安装包，可自定义安装目录  |
+| macOS   | `LabelGuestXTC-<版本>-x64.dmg` / `-arm64.dmg` | 拖入 Applications 安装 |
+| Linux   | `LabelGuestXTC-<版本>-x64.AppImage` / `.deb`  | 免安装执行文件 / Debian 包 |
 
 > **macOS 提示**：未签名的 dmg 首次打开需在「系统设置 → 隐私与安全性」点「仍要打开」，或用 `xattr -cr LabelGuestXTC.app` 去除隔离属性。正式分发需 Apple 开发者账号签名并公证。
 >
-> **国内网络提示**：Windows 构建已设置 `signAndEditExecutable: false`（跳过 winCodeSign 下载，代价是 exe 用默认图标、未签名）。若 Electron 二进制下载失败，可设置镜像：
+> **国内网络提示**：Windows 构建已设置 `signAndEditExecutable: false`（跳过 winCodeSign 下载，代价是 exe 用默认图标、未签名）。若 Electron 二进制下载失败，可设置镜像：  
 > `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm run dist:win`
 
 仅生成免安装目录（便于调试）：
@@ -211,6 +237,8 @@ labelguestxtc/
 └── README.md
 ```
 
+
+
 ---
 
 ## 许可证
@@ -218,3 +246,11 @@ labelguestxtc/
 MIT © LabelGuestXTC contributors。详见 [LICENSE](LICENSE)。
 
 第三方库各自的许可证见其 `node_modules/<包名>/LICENSE`：jsbarcode (MIT)、qrcode (MIT)、xlsx (Apache-2.0)、jspdf (MIT)。
+
+---
+
+## 赞助
+
+感谢您的赞助！
+
+<img src="assets/sponsor-wechat-pay.jpg" width="320" alt="微信支付赞助码">
