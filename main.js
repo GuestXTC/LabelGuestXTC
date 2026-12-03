@@ -173,26 +173,22 @@ ipcMain.handle('file:save-to', async (event, payload) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-// "Save As": pick filename. .xtc and .ddl both hold the same native JSON
-// structure; the extension is only a filename choice (no XML is written).
+// "Save As": always write native .xtc JSON. DDL is import-only.
 ipcMain.handle('file:save-as', async (event, payload) => {
   const base = (payload.name || '标签').replace(/[\\/:*?"<>|]/g, '_');
-  const wantDdl = !!(payload && payload.defaultType === 'ddl');
   const res = await dialog.showSaveDialog(mainWindow, {
     title: '另存为',
-    defaultPath: base + (wantDdl ? '.ddl' : '.xtc'),
+    defaultPath: base + '.xtc',
     filters: [
-      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
-      { name: 'DLabel JSON 标签文件 (*.ddl)', extensions: ['ddl'] }
+      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] }
     ]
   });
   if (res.canceled) return { ok: false };
   let filePath = res.filePath;
-  const type = /\.ddl$/i.test(filePath) ? 'ddl' : 'xtc';
-  if (!/\.(xtc|ddl)$/i.test(filePath)) filePath += wantDdl ? '.ddl' : '.xtc';
+  if (!/\.xtc$/i.test(filePath)) filePath += '.xtc';
   try {
     fs.writeFileSync(filePath, JSON.stringify(payload.doc, null, 2), 'utf8');
-    return { ok: true, file: filePath, type };
+    return { ok: true, file: filePath, type: 'xtc' };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
