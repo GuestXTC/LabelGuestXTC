@@ -142,12 +142,14 @@ function readLabelFile(filePath) {
   return decodeLabelFile(fs.readFileSync(filePath));
 }
 
-// Open a .xtc label file. Only our native JSON format is supported.
+// Open a label file. Both .xtc and .ddl carry the same native JSON document;
+// .ddl is accepted only when its content is JSON (never DDL XML).
 ipcMain.handle('file:open-any', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     title: '打开标签文件',
     filters: [
       { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
+      { name: 'DLabel JSON 标签文件 (*.ddl)', extensions: ['ddl'] },
       { name: '所有文件', extensions: ['*'] }
     ],
     properties: ['openFile']
@@ -171,22 +173,26 @@ ipcMain.handle('file:save-to', async (event, payload) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-// "Save As": pick filename, always write native .xtc JSON.
+// "Save As": pick filename. .xtc and .ddl both hold the same native JSON
+// structure; the extension is only a filename choice (no XML is written).
 ipcMain.handle('file:save-as', async (event, payload) => {
   const base = (payload.name || '标签').replace(/[\\/:*?"<>|]/g, '_');
+  const wantDdl = !!(payload && payload.defaultType === 'ddl');
   const res = await dialog.showSaveDialog(mainWindow, {
     title: '另存为',
-    defaultPath: base + '.xtc',
+    defaultPath: base + (wantDdl ? '.ddl' : '.xtc'),
     filters: [
-      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] }
+      { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
+      { name: 'DLabel JSON 标签文件 (*.ddl)', extensions: ['ddl'] }
     ]
   });
   if (res.canceled) return { ok: false };
   let filePath = res.filePath;
-  if (!/\.xtc$/i.test(filePath)) filePath += '.xtc';
+  const type = /\.ddl$/i.test(filePath) ? 'ddl' : 'xtc';
+  if (!/\.(xtc|ddl)$/i.test(filePath)) filePath += wantDdl ? '.ddl' : '.xtc';
   try {
     fs.writeFileSync(filePath, JSON.stringify(payload.doc, null, 2), 'utf8');
-    return { ok: true, file: filePath, type: 'xtc' };
+    return { ok: true, file: filePath, type };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 

@@ -2439,7 +2439,7 @@ $('#btnNew').onclick = () => newTab();
 function syncDocTab() { renderTabBar(); }
 
 function contentFor(type) {
-  // .xtc is the only format: native JSON document.
+  // .xtc and .ddl use the same native JSON document structure.
   return JSON.stringify(doc, null, 2);
 }
 
@@ -2459,7 +2459,7 @@ $('#btnSaveAs').onclick = async () => { await saveAsFlow(); };
 async function saveAsFlow() {
   const r = await api.file.saveAs(doc.name || '标签', doc, currentFile ? currentFile.type : 'xtc');
   if (!r.ok) return;
-  currentFile = { path: r.file, type: 'xtc' };
+  currentFile = { path: r.file, type: r.type || 'xtc' };
   const base = String(r.file).split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
   if (base) { doc.name = base; renderTabBar(); }
   toast('已另存为 ' + r.type.toUpperCase() + ': ' + r.file);
@@ -2501,20 +2501,21 @@ function normalizeDoc(d) {
   return d;
 }
 
-/* ---------------- document loader (.xtc native JSON only) ---------------- */
-// Labels are stored as our own JSON document (.xtc). Foreign XML formats are
-// intentionally not supported: no parser, no serializer, no file association.
+/* ---------------- document loader (native JSON: .xtc / .ddl) ------------- */
+// Labels are stored as our own JSON document. A .ddl file is accepted only
+// when it actually contains this JSON structure; DDL XML is never parsed.
 function loadDocumentText(text, filePath) {
   const s = String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/^\s+/, '');
   if (!s) throw new Error('文件内容为空');
   if (s.charAt(0) !== '{' && s.charAt(0) !== '[') {
-    throw new Error('不支持的文件格式：仅支持 .xtc 标签文件');
+    throw new Error('不支持的文件格式：只接受 JSON 标签文件（.xtc 或 JSON 结构的 .ddl）');
   }
   let j;
   try { j = JSON.parse(s); } catch (e) { throw new Error('标签文件解析失败：' + e.message); }
   const d = Array.isArray(j) ? j[0] : j;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.elements)) throw new Error('不是有效的 .xtc 标签文档');
-  return { doc: normalizeDoc(d), type: 'xtc' };
+  if (!d || typeof d !== 'object' || !Array.isArray(d.elements)) throw new Error('不是有效的 JSON 标签文档');
+  const type = /\.ddl$/i.test(String(filePath || '')) ? 'ddl' : 'xtc';
+  return { doc: normalizeDoc(d), type };
 }
 
 // Prompt for values on elements marked "打开时输入" right after opening a doc.
@@ -2585,7 +2586,7 @@ function bindDragOpen() {
     if (!files || !files.length) return;
     const p = files[0].path;
     if (!p) { toast('无法读取拖入文件路径，请使用「打开」按钮'); return; }
-    if (!/\.xtc$/i.test(p)) { toast('只支持 .xtc 标签文件'); return; }
+    if (!/\.(xtc|ddl)$/i.test(p)) { toast('只支持 .xtc 或 JSON 结构的 .ddl 标签文件'); return; }
     try { loadFromOpenResult(await api.file.read(p)); }
     catch (err) { toast('打开失败：' + err.message); }
   }, false);
