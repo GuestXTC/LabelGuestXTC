@@ -2444,7 +2444,8 @@ function contentFor(type) {
 }
 
 async function saveDocFlow() {
-  // DDL files are read-only: never overwrite them, force a .xtc Save As.
+  // DDL is import-only (never overwrite). PRN can be overwritten in place:
+  // saving writes our native JSON structure back to the same .prn path.
   if (currentFile && currentFile.path && currentFile.type !== 'ddl') {
     const r = await api.file.saveTo(currentFile.path, contentFor(currentFile.type));
     if (r.ok) toast('已保存: ' + r.file);
@@ -2729,23 +2730,127 @@ function parseDDL(xmlText) {
   return out;
 }
 
-/* ---------------- document loader (native JSON / DDL XML) ---------------- */
+/* ---------------- PRN (schemaVersion/label/pages JSON) importer --------- */
+// Some label tools emit printable .prn files that are actually JSON:
+//   { schemaVersion, label:{ dpmm, widthMm, heightMm }, pages:[{ objects:[...] }] }
+// Coordinates are in dots; dpmm converts them to millimetres. Saved back in
+// our native JSON structure when the user overwrites the .prn file.
+function parsePRN(root) {
+  const label = root.label || {};
+  const dpmm = Math.max(1, Number(label.dpmm) || 8);
+  const mm = v => Number(v || 0) / dpmm;
+  const out = makeDoc();
+  out.name = 'PRN 标签导入';
+  out.width = Math.min(500, Math.max(10, Number(label.widthMm) || 100));
+  out.height = Math.min(500, Math.max(10, Number(label.heightMm) || 60));
+  out.dpi = 203;
+
+  const pages = Array.isArray(root.pages) ? root.pages : [];
+  const objects = pages.length && Array.isArray(pages[0].objects) ? pages[0].objects : [];
+  const fontOf = name => {
+    const n = String(name || '').toLowerCase();
+    if (/msyh|yahei|微软雅黑/.test(n)) return 'Microsoft YaHei';
+    if (/simhei|黑体/.test(n)) return 'SimHei';
+    if (/simsun|宋体/.test(n)) return 'SimSun';
+    if (/simkai|楷体/.test(n)) return 'KaiTi';
+    if (/simfang|仿宋/.test(n)) return 'FangSong';
+    if (/arial/.test(n)) return 'Arial';
+    if (/consol/.test(n)) return 'Consolas';
+    if (/times/.test(n)) return 'Times New Roman';
+    return normalizeFontFamily(name);
+  };
+
+  objects.forEach(o => {
+    const p = o.props || {};
+    const common = { id: uid(), x: round(mm(o.x)), y: round(mm(o.y)), rotation: Number(o.rotation) || 0 };
+    const kind = String(o.type || '').toLowerCase();
+    if (kind === 'text') {
+      const text = String(p.content == null ? '' : p.content);
+      const fs = Math.max(2, round(mm(p.fontHeight || p.fontSize || dpmm * 3.125)));
+      let w = 0;
+      for (const ch of Array.from(text)) w += /[\u2E80-\uFFFF]/.test(ch) ? fs : fs * 0.55;
+      out.elements.push(Object.assign(common, {
+        type: 'text', name: text.slice(0, 12) || '文本', text,
+        w: round(Math.max(fs, w)), h: fs,
+        fontFamily: fontOf(p.printerFontName || p.fontFamily),
+        fontSize: fs, color: '#111111', align: 'left', contentType: 'static'
+      }));
+    } else if (kind === 'table' || kind === 'excel') {
+      const rows = Math.max(1, Number(p.rows) || 1);
+      const cols = Math.max(1, Number(p.cols) || 1);
+      const cw = Array.isArray(p.colWidths) && p.colWidths.length === cols ? p.colWidths.map(Number) : new Array(cols).fill(1);
+      const rh = Array.isArray(p.rowHeights) && p.rowHeights.length === rows ? p.rowHeights.map(Number) : new Array(rows).fill(1);
+      const cells = {};
+      if (Array.isArray(p.cells)) {
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const v = p.cells[r] && p.cells[r][c];
+          if (v) cells[r + ',' + c] = String(v);
+        }
+      }
+      const merges = (Array.isArray(p.merges) ? p.merges : []).map(m => ({
+        r: Number(m.r0) || 0, c: Number(m.c0) || 0,
+        rs: Math.max(1, (Number(m.r1) || 0) - (Number(m.r0) || 0) + 1),
+        cs: Math.max(1, (Number(m.c1) || 0) - (Number(m.c0) || 0) + 1)
+      }));
+      out.elements.push(Object.assign(common, {
+        type: 'table', name: '表格',
+        w: round(cw.reduce((a, b) => a + b, 0) / dpmm),
+        h: round(rh.reduce((a, b) => a + b, 0) / dpmm),
+        rows, cols, colRatios: cw, rowRatios: rh,
+        cells, merges,
+        borderWidth: round(Math.max(0.1, mm(p.lineWidth || p.outerLineWidth || dpmm * 0.3))),
+        borderColor: '#111111',
+        cellFontSize: round(Math.max(2, mm(p.cellFontSize || dpmm * 3.5))),
+        cellColor: '#111111', cellFontFamily: 'Microsoft YaHei',
+        align: p.align === 'C' ? 'center' : (p.align === 'R' ? 'right' : 'left')
+      }));
+    } else if (kind === 'line' || kind === 'rect' || kind === 'ellipse') {
+      out.elements.push(Object.assign(common, {
+        type: kind, name: kind === 'line' ? '线条' : (kind === 'rect' ? '矩形' : '椭圆'),
+        w: round(Math.max(1, mm(p.w || p.width || p.cellW || dpmm * 10))),
+        h: round(Math.max(1, mm(p.h || p.height || p.cellH || dpmm * 5))),
+        fill: 'transparent', stroke: '#111111',
+        strokeWidth: round(Math.max(0.1, mm(p.lineWidth || dpmm * 0.3)))
+      }));
+    } else if (kind === 'barcode' || kind === 'qrcode') {
+      out.elements.push(Object.assign(common, {
+        type: kind, name: kind === 'barcode' ? '一维码' : '二维码',
+        w: round(Math.max(5, mm(p.w || p.width || dpmm * 20))),
+        h: round(Math.max(5, mm(p.h || p.height || dpmm * 10))),
+        value: String(p.content == null ? (p.value || '') : p.content),
+        format: p.format || 'CODE128', displayValue: true
+      }));
+    }
+  });
+  return out;
+}
+
+/* ---------------- document loader (native JSON / DDL XML / PRN JSON) ----- */
 // JSON (.xtc, or .ddl that is actually JSON) is our native structure.
-// DDL XML is parsed read-only and always saved back as .xtc JSON.
+// DDL XML is import-only; PRN JSON can be overwritten in place on save.
 function loadDocumentText(text, filePath) {
   const s = String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/^\s+/, '');
   if (!s) throw new Error('文件内容为空');
-  let d;
+  const ext = String(filePath || '').toLowerCase();
+  let d, type;
   if (s.charAt(0) === '{' || s.charAt(0) === '[') {
     let j;
     try { j = JSON.parse(s); } catch (e) { throw new Error('标签文件解析失败：' + e.message); }
     const obj = Array.isArray(j) ? j[0] : j;
-    if (!obj || typeof obj !== 'object' || !Array.isArray(obj.elements)) throw new Error('不是有效的标签文档');
-    d = normalizeDoc(obj);
+    if (!obj || typeof obj !== 'object') throw new Error('不是有效的标签文档');
+    if (obj.schemaVersion != null && obj.label && Array.isArray(obj.pages)) {
+      d = normalizeDoc(parsePRN(obj));
+      type = 'prn';
+    } else if (Array.isArray(obj.elements)) {
+      d = normalizeDoc(obj);
+      type = /\.ddl$/i.test(ext) ? 'ddl' : 'xtc';
+    } else {
+      throw new Error('不是有效的标签文档');
+    }
   } else {
     d = normalizeDoc(parseDDL(s));
+    type = /\.ddl$/i.test(ext) ? 'ddl' : 'xtc';
   }
-  const type = /\.ddl$/i.test(String(filePath || '')) ? 'ddl' : 'xtc';
   return { doc: d, type };
 }
 
@@ -2817,7 +2922,7 @@ function bindDragOpen() {
     if (!files || !files.length) return;
     const p = files[0].path;
     if (!p) { toast('无法读取拖入文件路径，请使用「打开」按钮'); return; }
-    if (!/\.(xtc|ddl)$/i.test(p)) { toast('只支持 .xtc 或 JSON 结构的 .ddl 标签文件'); return; }
+    if (!/\.(xtc|ddl|prn)$/i.test(p)) { toast('只支持 .xtc / .ddl / .prn 标签文件'); return; }
     try { loadFromOpenResult(await api.file.read(p)); }
     catch (err) { toast('打开失败：' + err.message); }
   }, false);

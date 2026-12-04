@@ -150,6 +150,7 @@ ipcMain.handle('file:open-any', async () => {
     filters: [
       { name: 'LabelGuestXTC 标签文件 (*.xtc)', extensions: ['xtc'] },
       { name: 'DLabel JSON 标签文件 (*.ddl)', extensions: ['ddl'] },
+      { name: 'PRN 打印标签文件 (*.prn)', extensions: ['prn'] },
       { name: '所有文件', extensions: ['*'] }
     ],
     properties: ['openFile']
